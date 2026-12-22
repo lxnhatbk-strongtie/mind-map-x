@@ -3,8 +3,9 @@
 Ứng dụng tạo sơ đồ tư duy (Mind Map) giao diện tối giản (Minimal Dark) viết bằng HTML/CSS/JS thuần, không cần cài đặt hay build — mở trực tiếp trên trình duyệt hoặc VS Code Live Server là dùng ngay.
 
 ## Cách chạy
-- **Cách 1 (Nhanh nhất):** Nhấp đúp file `index.html` để mở trực tiếp trên trình duyệt.
-- **Cách 2 (VS Code):** Cài extension **Live Server**, chuột phải vào `index.html` → **Open with Live Server**.
+- **Cách 1 (Khuyên dùng — tự động đọc/lưu thư mục `maps/`):** Nhấp đúp file `start.bat` (hoặc chạy `node server.js` rồi mở `http://localhost:3456`). Mọi file `.md` bạn bỏ vào thư mục `maps/` sẽ tự động hiện trong mục **Sơ đồ của tôi** và lưu ngược trực tiếp ra file `.md` khi chỉnh sửa.
+- **Cách 2 (VS Code Live Server):** Chuột phải vào `index.html` → **Open with Live Server**. Ứng dụng tự đọc danh sách từ `maps/index.json` hoặc bạn có thể bấm **Liên kết thư mục** trong mục *Sơ đồ của tôi* để đọc/ghi trực tiếp thư mục `maps/`.
+- **Cách 3 (Mở nhanh):** Nhấp đúp `index.html` (lưu sơ đồ trên trình duyệt).
 
 ## Tính năng chính
 - **Giao diện tối giản mặc định:** Nền đen (Dark) nền trơn, font **Roboto**, màu nhấn Cam (`#f97316`), thanh công cụ nổi gọn gàng, bảng Định dạng và Minimap ẩn mặc định để tối đa không gian vẽ sơ đồ.

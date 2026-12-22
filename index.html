@@ -110,7 +110,12 @@
   <aside class="maps-drawer collapsed" id="mapsDrawer">
     <div class="drawer-header">
       <h3>Sơ đồ của tôi</h3>
-      <button class="icon-close" id="btnCloseMaps" title="Đóng">✕</button>
+      <div class="drawer-header-actions">
+        <button class="icon-close" id="btnRefreshMaps" title="Tải lại file .md từ thư mục maps/">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        </button>
+        <button class="icon-close" id="btnCloseMaps" title="Đóng">✕</button>
+      </div>
     </div>
     <div class="drawer-actions">
       <button class="btn-primary full-width" id="btnNewMap">+ Sơ đồ trống mới</button>
@@ -121,6 +126,10 @@
         <option value="swot">Phân tích SWOT</option>
         <option value="brainstorm">Brainstorm Ý tưởng</option>
       </select>
+      <div class="folder-sync-bar" id="folderSyncBar">
+        <span class="folder-sync-status" id="folderSyncStatus">Thư mục maps/</span>
+        <button class="link-btn" id="btnLinkFolder" title="Chọn thư mục chứa file .md trên máy">Liên kết thư mục</button>
+      </div>
     </div>
     <div class="maps-list" id="mapsList"></div>
   </aside>
@@ -394,20 +403,32 @@
   <!-- Note Popover -->
   <div class="note-popover" id="notePopover" hidden>
     <div class="note-popover-header">
-      <span>Ghi chú</span>
-      <button class="icon-close" id="btnCloseNotePopover">✕</button>
+      <div class="popover-title-wrap">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        <span id="notePopoverTitle">Ghi chú</span>
+      </div>
+      <button class="icon-close" id="btnCloseNotePopover" title="Đóng & lưu (Esc)">✕</button>
     </div>
-    <textarea id="notePopoverTextarea" class="textarea-input" rows="4" placeholder="Nhập ghi chú..."></textarea>
+    <textarea id="notePopoverTextarea" class="textarea-input note-textarea" rows="4" placeholder="Nhập ghi chú cho chủ đề này..."></textarea>
+    <div class="note-popover-footer">
+      <span class="note-hint">Tự động lưu • Esc để đóng</span>
+      <button class="btn-primary btn-sm" id="btnDoneNotePopover">Xong</button>
+    </div>
   </div>
 
   <!-- Markdown Modal -->
   <div class="modal-backdrop" id="markdownModal" hidden>
-    <div class="modal-card">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mdModalTitle">
       <div class="modal-header">
-        <h3>Chuyển đổi Markdown 2 chiều</h3>
-        <button class="icon-close" id="btnCloseMarkdown">✕</button>
+        <div class="modal-title-wrap">
+          <span class="modal-title-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h14"/></svg>
+          </span>
+          <h3 id="mdModalTitle">Chuyển đổi Markdown 2 chiều</h3>
+        </div>
+        <button class="icon-close" id="btnCloseMarkdown" title="Đóng (Esc)">✕</button>
       </div>
-      <p class="modal-desc">Hỗ trợ gạch đầu dòng (<code>-</code>, <code>*</code> thụt 2/4 dấu cách hoặc Tab), tiêu đề (<code>#</code>, <code>##</code>...) và checklist (<code>- [ ]</code>, <code>- [x]</code>).</p>
+      <p class="modal-desc">Hỗ trợ gạch đầu dòng (<code>-</code>, <code>*</code> thụt 2/4 dấu cách hoặc Tab), tiêu đề (<code>#</code>, <code>##</code>...), checklist (<code>- [ ]</code>, <code>- [x]</code>), liên kết (<code>[Tên](url)</code>) và ghi chú (<code>&gt; Nội dung</code>).</p>
       <textarea id="markdownTextarea" class="markdown-editor" spellcheck="false"></textarea>
       <div class="modal-footer">
         <button class="btn-ghost" id="btnCopyMarkdown">Sao chép</button>
@@ -421,10 +442,15 @@
 
   <!-- Help & Shortcuts Modal -->
   <div class="modal-backdrop" id="helpModal" hidden>
-    <div class="modal-card help-card">
+    <div class="modal-card help-card" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
       <div class="modal-header">
-        <h3>Phím tắt & Thao tác nhanh</h3>
-        <button class="icon-close" id="btnCloseHelp">✕</button>
+        <div class="modal-title-wrap">
+          <span class="modal-title-icon">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.2a2.8 2.8 0 0 1 5.4.9c0 1.8-2.6 2.6-2.6 2.6"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>
+          </span>
+          <h3 id="helpModalTitle">Phím tắt & Thao tác nhanh</h3>
+        </div>
+        <button class="icon-close" id="btnCloseHelp" title="Đóng (Esc)">✕</button>
       </div>
       <div class="help-grid">
         <div class="help-group">

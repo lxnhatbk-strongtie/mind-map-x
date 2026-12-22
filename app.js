@@ -3,6 +3,9 @@
 
   const LEGACY_STORAGE_KEY = 'xmind_web_mvp_v2';
   const STORAGE_KEY = 'xmind_web_maps_v3';
+  const MD_SETTINGS_KEY = 'xmind_web_md_settings_v1';
+  const MD_DRAFTS_KEY = 'xmind_web_md_drafts_v1';
+  const FS_IDB_NAME = 'xmind_web_fs_v1';
 
   const PALETTES = {
     xmind: ['#ef4444', '#f59e0b', '#10b981', '#0ea5e9', '#6366f1', '#ec4899'],
@@ -330,7 +333,7 @@
             parsed.migratedDefaultDark = true;
             parsed.migratedPrefsV2 = true;
           }
-          if (!parsed.maps.some(m => m.id === parsed.activeMapId)) {
+          if (!parsed.activeMapId || (!parsed.activeMapId.startsWith('md:') && !parsed.maps.some(m => m.id === parsed.activeMapId))) {
             parsed.activeMapId = parsed.maps[0].id;
           }
           return parsed;
@@ -374,6 +377,331 @@
   let notePopoverNodeId = null;
   let saveBadgeTimer = null;
 
+  // Project maps/ Folder State (supports: 'server' | 'fsapi' | 'static' | 'none')
+  let folderMode = 'none';
+  let linkedDirHandle = null;
+  let pendingDirHandle = null;
+  let folderMaps = [];
+  let folderSaveTimer = null;
+
+  function readJsonStorage(key, fallback = {}) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function writeJsonStorage(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  let mdSettingsCache = readJsonStorage(MD_SETTINGS_KEY, {});
+  let mdDraftsCache = readJsonStorage(MD_DRAFTS_KEY, {});
+
+  // Tiny IndexedDB helper for persisting linked local directory handle across reloads
+  function openFsDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+      const req = indexedDB.open(FS_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains('handles')) {
+          req.result.createObjectStore('handles');
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function saveStoredDirHandle(handle) {
+    try {
+      const db = await openFsDb();
+      const tx = db.transaction('handles', 'readwrite');
+      tx.objectStore('handles').put(handle, 'mapsDir');
+      await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    } catch {
+      // ignore if unsupported
+    }
+  }
+
+  async function loadStoredDirHandle() {
+    try {
+      const db = await openFsDb();
+      const tx = db.transaction('handles', 'readonly');
+      const req = tx.objectStore('handles').get('mapsDir');
+      return await new Promise((res, rej) => { req.onsuccess = () => res(req.result || null); req.onerror = () => rej(req.error); });
+    } catch {
+      return null;
+    }
+  }
+
+  function slugifyMdName(title) {
+    const base = (title || 'so-do-moi')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/gi, 'd')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'so-do-moi';
+    const existing = new Set(folderMaps.map(m => (m.fileName || '').toLowerCase()));
+    if (!existing.has(`${base}.md`)) return `${base}.md`;
+    let idx = 2;
+    while (existing.has(`${base}-${idx}.md`)) idx++;
+    return `${base}-${idx}.md`;
+  }
+
+  function buildFolderMapObject(fileName, mdText, updatedAt) {
+    const cleanName = fileName.replace(/\.md$/i, '');
+    const draft = folderMode === 'static' ? mdDraftsCache[fileName] : null;
+    const effectiveMd = (draft && draft.updatedAt > (updatedAt || 0)) ? draft.content : mdText;
+    const parsedRoot = markdownToTree(effectiveMd) || makeNode(cleanName, { id: 'root' });
+    const savedSettings = mdSettingsCache[fileName] || {};
+    const merged = normalizeMap({
+      id: `md:${fileName}`,
+      title: parsedRoot.text || cleanName,
+      updatedAt: (draft && draft.updatedAt > (updatedAt || 0)) ? draft.updatedAt : (updatedAt || Date.now()),
+      settings: savedSettings,
+      root: parsedRoot
+    });
+    merged.source = 'folder';
+    merged.fileName = fileName;
+    return merged;
+  }
+
+  function updateFolderSyncUI() {
+    const statusEl = document.getElementById('folderSyncStatus');
+    const linkBtn = document.getElementById('btnLinkFolder');
+    if (!statusEl || !linkBtn) return;
+
+    if (folderMode === 'server') {
+      statusEl.innerHTML = `<span class="folder-sync-dot connected"></span>Thư mục maps/ (${folderMaps.length} .md)`;
+      linkBtn.hidden = true;
+    } else if (folderMode === 'fsapi' && linkedDirHandle) {
+      statusEl.innerHTML = `<span class="folder-sync-dot connected"></span>${escapeXml(linkedDirHandle.name)}/ (${folderMaps.length} .md)`;
+      linkBtn.textContent = 'Đổi thư mục';
+      linkBtn.hidden = false;
+    } else if (pendingDirHandle) {
+      statusEl.innerHTML = `<span class="folder-sync-dot"></span>Thư mục ${escapeXml(pendingDirHandle.name)}/`;
+      linkBtn.textContent = 'Mở quyền đọc';
+      linkBtn.hidden = false;
+    } else if (folderMode === 'static') {
+      statusEl.innerHTML = `<span class="folder-sync-dot connected"></span>maps/ (${folderMaps.length} .md)`;
+      linkBtn.textContent = window.showDirectoryPicker ? 'Liên kết trực tiếp' : '';
+      linkBtn.hidden = !window.showDirectoryPicker;
+    } else {
+      statusEl.innerHTML = `<span class="folder-sync-dot"></span>Thư mục maps/`;
+      if (window.showDirectoryPicker) {
+        linkBtn.textContent = 'Liên kết thư mục';
+        linkBtn.hidden = false;
+      } else {
+        linkBtn.textContent = 'Chạy start.bat';
+        linkBtn.hidden = false;
+      }
+    }
+  }
+
+  async function writeMdToFolder(fileName, content) {
+    if (folderMode === 'server') {
+      const res = await fetch(`/api/maps/${encodeURIComponent(fileName)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content })
+      });
+      if (!res.ok) throw new Error('Lưu file thất bại');
+      return true;
+    }
+    if (folderMode === 'fsapi' && linkedDirHandle) {
+      const fh = await linkedDirHandle.getFileHandle(fileName, { create: true });
+      const writable = await fh.createWritable();
+      await writable.write(content);
+      await writable.close();
+      return true;
+    }
+    if (folderMode === 'static') {
+      mdDraftsCache[fileName] = { content, updatedAt: Date.now() };
+      writeJsonStorage(MD_DRAFTS_KEY, mdDraftsCache);
+      return true;
+    }
+    return false;
+  }
+
+  async function deleteMdFromFolder(fileName) {
+    if (folderMode === 'server') {
+      const res = await fetch(`/api/maps/${encodeURIComponent(fileName)}`, { method: 'DELETE' });
+      return res.ok;
+    }
+    if (folderMode === 'fsapi' && linkedDirHandle) {
+      await linkedDirHandle.removeEntry(fileName);
+      return true;
+    }
+    return false;
+  }
+
+  function scheduleFolderFileSave(mapObj) {
+    if (!mapObj || mapObj.source !== 'folder' || !mapObj.fileName) return;
+    mdSettingsCache[mapObj.fileName] = mapObj.settings;
+    writeJsonStorage(MD_SETTINGS_KEY, mdSettingsCache);
+
+    clearTimeout(folderSaveTimer);
+    const targetFile = mapObj.fileName;
+    const mdContent = treeToMarkdown(mapObj.root);
+    folderSaveTimer = setTimeout(async () => {
+      try {
+        await writeMdToFolder(targetFile, mdContent);
+      } catch (err) {
+        console.warn('Không thể ghi file .md:', err);
+        showToast(`Không thể lưu ${targetFile}`);
+      }
+    }, 450);
+  }
+
+  async function loadFromLinkedDirectory(dirHandle) {
+    const loaded = [];
+    for await (const [name, handle] of dirHandle.entries()) {
+      if (handle.kind === 'file' && /\.md$/i.test(name)) {
+        const file = await handle.getFile();
+        const text = await file.text();
+        loaded.push(buildFolderMapObject(name, text, file.lastModified));
+      }
+    }
+    loaded.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    folderMaps = loaded;
+    folderMode = 'fsapi';
+    linkedDirHandle = dirHandle;
+    pendingDirHandle = null;
+    updateFolderSyncUI();
+    renderMapsList();
+  }
+
+  async function loadFolderMaps(showFeedback = false) {
+    const isHttp = location.protocol === 'http:' || location.protocol === 'https:';
+
+    // 1. Try local Node auto-sync server API (/api/maps)
+    if (isHttp) {
+      try {
+        const res = await fetch('/api/maps', { cache: 'no-store' });
+        if (res.ok) {
+          const ct = res.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const data = await res.json();
+            if (Array.isArray(data.files)) {
+              folderMode = 'server';
+              folderMaps = data.files.map(f => buildFolderMapObject(f.fileName, f.content, f.updatedAt));
+              updateFolderSyncUI();
+              renderMapsList();
+              if (showFeedback) showToast(`Đã tải ${folderMaps.length} file .md từ thư mục maps/`);
+              return true;
+            }
+          }
+        }
+      } catch {
+        // Not running server.js — continue to fallback modes
+      }
+    }
+
+    // 2. If already linked via File System Access API
+    if (linkedDirHandle) {
+      try {
+        await loadFromLinkedDirectory(linkedDirHandle);
+        if (showFeedback) showToast(`Đã tải ${folderMaps.length} file .md từ ${linkedDirHandle.name}/`);
+        return true;
+      } catch {
+        linkedDirHandle = null;
+      }
+    }
+
+    // 3. Check IndexedDB for a previously linked folder handle
+    if (window.showDirectoryPicker) {
+      const storedHandle = await loadStoredDirHandle();
+      if (storedHandle) {
+        try {
+          const perm = await storedHandle.queryPermission({ mode: 'readwrite' });
+          if (perm === 'granted') {
+            await loadFromLinkedDirectory(storedHandle);
+            if (showFeedback) showToast(`Đã tải ${folderMaps.length} file .md từ ${storedHandle.name}/`);
+            return true;
+          } else {
+            pendingDirHandle = storedHandle;
+          }
+        } catch {
+          pendingDirHandle = null;
+        }
+      }
+    }
+
+    // 4. Static HTTP fallback (VS Code Live Server / GitHub Pages): read maps/index.json
+    if (isHttp) {
+      try {
+        const res = await fetch('maps/index.json', { cache: 'no-store' });
+        if (res.ok) {
+          const list = await res.json();
+          if (Array.isArray(list)) {
+            folderMode = 'static';
+            const loaded = [];
+            for (const fileName of list) {
+              if (typeof fileName !== 'string' || !/\.md$/i.test(fileName)) continue;
+              try {
+                const fRes = await fetch(`maps/${encodeURIComponent(fileName)}`, { cache: 'no-store' });
+                if (fRes.ok) {
+                  const text = await fRes.text();
+                  loaded.push(buildFolderMapObject(fileName, text, Date.now()));
+                }
+              } catch {
+                // skip missing file
+              }
+            }
+            folderMaps = loaded;
+            updateFolderSyncUI();
+            renderMapsList();
+            if (showFeedback) showToast(`Đã tải ${folderMaps.length} file .md từ maps/`);
+            return true;
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    updateFolderSyncUI();
+    renderMapsList();
+    if (showFeedback) {
+      showToast(window.showDirectoryPicker
+        ? 'Nhấn "Liên kết thư mục" hoặc chạy start.bat để đọc tự động thư mục maps/'
+        : 'Chạy file start.bat trong dự án để tự động đọc/lưu thư mục maps/');
+    }
+    return false;
+  }
+
+  async function linkLocalFolder() {
+    if (!window.showDirectoryPicker) {
+      showToast('Hãy mở ứng dụng bằng file start.bat (hoặc trình duyệt Chrome/Edge) để đồng bộ thư mục maps/');
+      return;
+    }
+    try {
+      let handle = pendingDirHandle;
+      if (handle) {
+        const perm = await handle.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') handle = null;
+      }
+      if (!handle) {
+        handle = await window.showDirectoryPicker({ id: 'xmind-maps-folder', mode: 'readwrite' });
+      }
+      await saveStoredDirHandle(handle);
+      await loadFromLinkedDirectory(handle);
+      showToast(`Đã liên kết thư mục "${handle.name}" (${folderMaps.length} file .md)`);
+    } catch (err) {
+      if (err && err.name !== 'AbortError') {
+        showToast('Không thể liên kết thư mục');
+      }
+    }
+  }
+
   // DOM Refs
   const workspace = document.getElementById('workspace');
   const viewport = document.getElementById('viewport');
@@ -399,6 +727,13 @@
 
   function syncActiveMapToStore() {
     state.updatedAt = Date.now();
+    if (state.source === 'folder') {
+      const fIdx = folderMaps.findIndex(m => m.id === state.id);
+      if (fIdx >= 0) folderMaps[fIdx] = state;
+      store.activeMapId = state.id;
+      scheduleFolderFileSave(state);
+      return;
+    }
     const idx = store.maps.findIndex(m => m.id === state.id);
     if (idx >= 0) store.maps[idx] = state;
     else store.maps.unshift(state);
@@ -1595,7 +1930,8 @@
         sc.textContent = item.shortcut;
         btn.appendChild(sc);
       }
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
         closeContextMenu();
         item.action();
       });
@@ -1695,6 +2031,8 @@
     const node = findNode(state.root, nodeId);
     if (!node) return;
     notePopoverNodeId = nodeId;
+    const titleEl = document.getElementById('notePopoverTitle');
+    if (titleEl) titleEl.textContent = `Ghi chú — ${node.text || 'Chủ đề'}`;
     notePopoverTextarea.value = node.note || '';
     notePopover.hidden = false;
 
@@ -1703,7 +2041,7 @@
     const y = Math.min(Math.max(72, anchorRect.bottom + 8), window.innerHeight - popRect.height - 70);
     notePopover.style.left = `${x}px`;
     notePopover.style.top = `${y}px`;
-    notePopoverTextarea.focus();
+    requestAnimationFrame(() => notePopoverTextarea.focus());
   }
 
   function closeNotePopover() {
@@ -1793,8 +2131,12 @@
     }
   }
 
+  function findAnyMapById(mapId) {
+    return folderMaps.find(m => m.id === mapId) || store.maps.find(m => m.id === mapId) || null;
+  }
+
   function switchToMap(mapId) {
-    const target = store.maps.find(m => m.id === mapId);
+    const target = findAnyMapById(mapId);
     if (!target) return;
     if (editingId) finishEditing();
     closeNotePopover();
@@ -1811,29 +2153,96 @@
     renderMapsList();
   }
 
-  function createAndOpenMap(templateKey) {
+  async function createAndOpenMap(templateKey) {
     const newMap = createTemplateMap(templateKey);
+    if (folderMode === 'server' || folderMode === 'fsapi') {
+      const fileName = slugifyMdName(newMap.title);
+      try {
+        await writeMdToFolder(fileName, treeToMarkdown(newMap.root));
+        newMap.id = `md:${fileName}`;
+        newMap.source = 'folder';
+        newMap.fileName = fileName;
+        folderMaps.unshift(newMap);
+        updateFolderSyncUI();
+        switchToMap(newMap.id);
+        showToast(`Đã tạo file maps/${fileName}`);
+        return;
+      } catch (err) {
+        console.warn('Không thể tạo file .md:', err);
+      }
+    }
     store.maps.unshift(newMap);
     switchToMap(newMap.id);
     showToast(`Đã tạo "${newMap.title}"`);
   }
 
-  function duplicateMapById(mapId) {
-    const orig = store.maps.find(m => m.id === mapId);
+  async function duplicateMapById(mapId) {
+    const orig = findAnyMapById(mapId);
     if (!orig) return;
     const copy = normalizeMap(JSON.parse(JSON.stringify(orig)));
-    copy.id = mapUid();
     copy.title = `${orig.title} (Bản sao)`;
     copy.updatedAt = Date.now();
+
+    if (orig.source === 'folder' && (folderMode === 'server' || folderMode === 'fsapi')) {
+      const fileName = slugifyMdName(copy.title);
+      try {
+        await writeMdToFolder(fileName, treeToMarkdown(copy.root));
+        copy.id = `md:${fileName}`;
+        copy.source = 'folder';
+        copy.fileName = fileName;
+        folderMaps.unshift(copy);
+        updateFolderSyncUI();
+        switchToMap(copy.id);
+        showToast(`Đã nhân bản thành ${fileName}`);
+        return;
+      } catch (err) {
+        console.warn('Không thể nhân bản file .md:', err);
+      }
+    }
+
+    copy.id = mapUid();
+    delete copy.source;
+    delete copy.fileName;
     store.maps.unshift(copy);
     switchToMap(copy.id);
     showToast('Đã nhân bản sơ đồ');
   }
 
   async function deleteMapById(mapId) {
-    const target = store.maps.find(m => m.id === mapId);
+    const target = findAnyMapById(mapId);
     if (!target) return;
-    if (store.maps.length <= 1) {
+
+    if (target.source === 'folder') {
+      if (folderMode === 'static') {
+        showToast('Chế độ xem tĩnh không xóa được file gốc — hãy chạy start.bat hoặc liên kết thư mục');
+        return;
+      }
+      const ok = await showConfirmDialog({
+        title: `Xóa file "${target.fileName}"?`,
+        message: 'File Markdown này sẽ bị xóa khỏi thư mục maps/ trên máy tính và không thể hoàn tác.',
+        confirmText: 'Xóa file',
+        danger: true,
+        icon: ICONS.trashLg
+      });
+      if (!ok) return;
+      try {
+        await deleteMdFromFolder(target.fileName);
+        folderMaps = folderMaps.filter(m => m.id !== mapId);
+        updateFolderSyncUI();
+        if (state.id === mapId) {
+          const next = folderMaps[0] || store.maps[0];
+          if (next) switchToMap(next.id);
+        } else {
+          renderMapsList();
+        }
+        showToast(`Đã xóa ${target.fileName}`);
+      } catch {
+        showToast(`Không thể xóa ${target.fileName}`);
+      }
+      return;
+    }
+
+    if (store.maps.length <= 1 && folderMaps.length === 0) {
       const ok = await showConfirmDialog({
         title: 'Tạo lại sơ đồ trống?',
         message: 'Đây là sơ đồ cuối cùng. Xóa sơ đồ hiện tại và tạo một sơ đồ trống mới?',
@@ -1858,65 +2267,99 @@
     if (!ok) return;
     store.maps = store.maps.filter(m => m.id !== mapId);
     if (state.id === mapId) {
-      switchToMap(store.maps[0].id);
+      const next = folderMaps[0] || store.maps[0];
+      if (next) switchToMap(next.id);
     } else {
       saveState(true);
     }
     showToast('Đã xóa sơ đồ');
   }
 
+  function createMapCardDOM(m) {
+    const card = document.createElement('div');
+    card.className = `map-card${m.id === state.id ? ' active' : ''}`;
+
+    const top = document.createElement('div');
+    top.className = 'map-card-top';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'map-card-title-wrap';
+
+    const title = document.createElement('div');
+    title.className = 'map-card-title';
+    title.textContent = m.title || m.fileName || 'Không tên';
+    title.title = m.fileName ? `maps/${m.fileName}` : (m.title || '');
+    titleWrap.appendChild(title);
+
+    if (m.source === 'folder') {
+      const badge = document.createElement('span');
+      badge.className = 'md-badge';
+      badge.textContent = '.md';
+      titleWrap.appendChild(badge);
+    }
+    top.appendChild(titleWrap);
+
+    const actions = document.createElement('div');
+    actions.className = 'map-card-actions';
+
+    const btnDup = document.createElement('button');
+    btnDup.className = 'mini-icon-btn';
+    btnDup.title = 'Nhân bản sơ đồ';
+    btnDup.innerHTML = ICONS.copy;
+    btnDup.addEventListener('click', e => {
+      e.stopPropagation();
+      duplicateMapById(m.id);
+    });
+
+    const btnDel = document.createElement('button');
+    btnDel.className = 'mini-icon-btn danger';
+    btnDel.title = m.source === 'folder' ? 'Xóa file .md' : 'Xóa sơ đồ';
+    btnDel.innerHTML = ICONS.trash;
+    btnDel.addEventListener('click', e => {
+      e.stopPropagation();
+      deleteMapById(m.id);
+    });
+
+    actions.appendChild(btnDup);
+    actions.appendChild(btnDel);
+    top.appendChild(actions);
+
+    const meta = document.createElement('div');
+    meta.className = 'map-card-meta';
+    const subLabel = m.source === 'folder' ? m.fileName : `${countAllNodes(m.root)} chủ đề`;
+    meta.innerHTML = `<span>${escapeXml(subLabel)}</span><span>${formatMapTime(m.updatedAt)}</span>`;
+
+    card.appendChild(top);
+    card.appendChild(meta);
+    card.addEventListener('click', () => {
+      if (m.id !== state.id) switchToMap(m.id);
+    });
+    return card;
+  }
+
   function renderMapsList() {
     mapsList.innerHTML = '';
-    const sorted = [...store.maps].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    sorted.forEach(m => {
-      const card = document.createElement('div');
-      card.className = `map-card${m.id === state.id ? ' active' : ''}`;
 
-      const top = document.createElement('div');
-      top.className = 'map-card-top';
+    if (folderMaps.length > 0) {
+      const lbl = document.createElement('div');
+      lbl.className = 'maps-group-label';
+      lbl.textContent = `Thư mục maps/ (${folderMaps.length})`;
+      mapsList.appendChild(lbl);
 
-      const title = document.createElement('div');
-      title.className = 'map-card-title';
-      title.textContent = m.title || 'Không tên';
-      top.appendChild(title);
+      const sortedFolder = [...folderMaps].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      sortedFolder.forEach(m => mapsList.appendChild(createMapCardDOM(m)));
+    }
 
-      const actions = document.createElement('div');
-      actions.className = 'map-card-actions';
-
-      const btnDup = document.createElement('button');
-      btnDup.className = 'mini-icon-btn';
-      btnDup.title = 'Nhân bản sơ đồ';
-      btnDup.innerHTML = ICONS.copy;
-      btnDup.addEventListener('click', e => {
-        e.stopPropagation();
-        duplicateMapById(m.id);
-      });
-
-      const btnDel = document.createElement('button');
-      btnDel.className = 'mini-icon-btn danger';
-      btnDel.title = 'Xóa sơ đồ';
-      btnDel.innerHTML = ICONS.trash;
-      btnDel.addEventListener('click', e => {
-        e.stopPropagation();
-        deleteMapById(m.id);
-      });
-
-      actions.appendChild(btnDup);
-      actions.appendChild(btnDel);
-      top.appendChild(actions);
-
-      const meta = document.createElement('div');
-      meta.className = 'map-card-meta';
-      meta.innerHTML = `<span>${countAllNodes(m.root)} chủ đề</span><span>${formatMapTime(m.updatedAt)}</span>`;
-
-      card.appendChild(top);
-      card.appendChild(meta);
-      card.addEventListener('click', () => {
-        if (m.id !== state.id) switchToMap(m.id);
-      });
-
-      mapsList.appendChild(card);
-    });
+    if (store.maps.length > 0) {
+      if (folderMaps.length > 0) {
+        const lbl = document.createElement('div');
+        lbl.className = 'maps-group-label';
+        lbl.textContent = `Lưu trên trình duyệt (${store.maps.length})`;
+        mapsList.appendChild(lbl);
+      }
+      const sortedLocal = [...store.maps].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      sortedLocal.forEach(m => mapsList.appendChild(createMapCardDOM(m)));
+    }
   }
 
   // Pan, Zoom & Touch
@@ -2373,16 +2816,32 @@
     render();
   }
 
-  // Bidirectional Markdown (Supports #, ##, -, *, +, tabs, 2/4 spaces, [ ]/[x])
+  // Bidirectional Markdown (Supports #, ##, -, *, +, tabs, 2/4 spaces, [ ]/[x], [text](url), and > notes)
   function treeToMarkdown(node, depth = 0) {
     const indent = '  '.repeat(depth);
     const taskPrefix = node.task === 'done' ? '[x] ' : node.task === 'todo' ? '[ ] ' : '';
     const cleanText = (node.text || '').replace(/\r?\n/g, ' ');
-    let md = `${indent}- ${taskPrefix}${cleanText}\n`;
+    const safeLink = sanitizeUrl(node.link);
+    const titlePart = safeLink ? `[${cleanText}](${safeLink})` : cleanText;
+    let md = `${indent}- ${taskPrefix}${titlePart}\n`;
+
+    if (node.note && node.note.trim()) {
+      const noteLines = node.note.replace(/\r\n/g, '\n').split('\n');
+      noteLines.forEach(line => {
+        md += `${indent}  > ${line}\n`;
+      });
+    }
+
     for (const child of node.children || []) {
       md += treeToMarkdown(child, depth + 1);
     }
     return md;
+  }
+
+  function extractMdLink(rawText) {
+    const m = (rawText || '').match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (m) return { text: m[1].trim() || 'Chủ đề', link: m[2].trim() };
+    return { text: (rawText || '').trim() || 'Chủ đề', link: '' };
   }
 
   function markdownToTree(mdText) {
@@ -2401,11 +2860,19 @@
     let lastHeadingDepth = -1;
 
     rawLines.forEach(line => {
+      // Blockquote line "> ..." attaches as a note line to the immediately preceding node
+      const noteMatch = line.match(/^\s*>\s?(.*)$/);
+      if (noteMatch && parsed.length > 0) {
+        parsed[parsed.length - 1].noteLines.push(noteMatch[1]);
+        return;
+      }
+
       const headingMatch = line.match(/^(#{1,6})\s+(.*)$/);
       if (headingMatch) {
         const depth = headingMatch[1].length - 1;
         lastHeadingDepth = depth;
-        parsed.push({ depth, text: headingMatch[2].trim(), task: 'none' });
+        const { text, link } = extractMdLink(headingMatch[2].trim());
+        parsed.push({ depth, text, link, task: 'none', noteLines: [] });
         return;
       }
 
@@ -2417,19 +2884,21 @@
         let depth = tabCount + Math.floor(spaceCount / indentUnit);
         if (lastHeadingDepth >= 0) depth += lastHeadingDepth + 1;
 
-        let text = listMatch[2].trim();
+        let rawItem = listMatch[2].trim();
         let task = 'none';
-        const cbMatch = text.match(/^\[([ xX])\]\s+(.*)$/);
+        const cbMatch = rawItem.match(/^\[([ xX])\]\s+(.*)$/);
         if (cbMatch) {
           task = cbMatch[1].toLowerCase() === 'x' ? 'done' : 'todo';
-          text = cbMatch[2].trim();
+          rawItem = cbMatch[2].trim();
         }
-        parsed.push({ depth, text: text || 'Chủ đề', task });
+        const { text, link } = extractMdLink(rawItem);
+        parsed.push({ depth, text, link, task, noteLines: [] });
         return;
       }
 
       // Plain line fallback
-      parsed.push({ depth: parsed.length === 0 ? 0 : 1, text: line.trim(), task: 'none' });
+      const { text, link } = extractMdLink(line.trim());
+      parsed.push({ depth: parsed.length === 0 ? 0 : 1, text, link, task: 'none', noteLines: [] });
     });
 
     if (!parsed.length) return null;
@@ -2449,7 +2918,9 @@
     parsed.forEach(item => {
       const node = makeNode(item.text, {
         id: !root ? 'root' : uid(),
-        task: item.task
+        task: item.task,
+        link: item.link,
+        note: item.noteLines.join('\n')
       });
 
       if (!root) {
@@ -3111,6 +3582,10 @@
       mapsDrawer.classList.add('collapsed');
       document.getElementById('btnToggleMaps').classList.remove('active');
     });
+    document.getElementById('btnRefreshMaps').addEventListener('click', () => {
+      loadFolderMaps(true);
+    });
+    document.getElementById('btnLinkFolder').addEventListener('click', linkLocalFolder);
 
     document.getElementById('btnNewMap').addEventListener('click', () => createAndOpenMap('blank'));
     document.getElementById('templateSelect').addEventListener('change', e => {
@@ -3169,6 +3644,9 @@
 
     // Note Popover Events
     document.getElementById('btnCloseNotePopover').addEventListener('click', closeNotePopover);
+    document.getElementById('btnDoneNotePopover').addEventListener('click', closeNotePopover);
+    notePopover.addEventListener('click', e => e.stopPropagation());
+    notePopover.addEventListener('mousedown', e => e.stopPropagation());
     notePopoverTextarea.addEventListener('input', e => {
       const node = findNode(state.root, notePopoverNodeId);
       if (!node) return;
@@ -3548,6 +4026,16 @@
   render();
   renderMapsList();
   requestAnimationFrame(fitToScreen);
+
+  // Load .md files from project maps/ folder on startup
+  loadFolderMaps(false).then(() => {
+    if (store.activeMapId && store.activeMapId.startsWith('md:')) {
+      const match = folderMaps.find(m => m.id === store.activeMapId);
+      if (match && state.id !== match.id) {
+        switchToMap(match.id);
+      }
+    }
+  });
 
   // Re-measure layout once custom Google Fonts finish loading so boxes & edges never misalign
   if (document.fonts && document.fonts.ready) {

@@ -1,0 +1,18 @@
+- Kế hoạch Ra mắt Sản phẩm 2026
+  - 1. Nghiên cứu & Định vị
+    - [x] Phỏng vấn khách hàng mục tiêu
+    - [x] Phân tích đối thủ cạnh tranh
+    - [ ] Chốt thông điệp cốt lõi (USP)
+  - 2. Phát triển Sản phẩm
+    - [x] Hoàn thiện UI/UX & Prototype
+    - [ ] Kiểm thử Beta với 50 người dùng
+    - [ ] Tối ưu hiệu năng & Bảo mật
+    - Nhánh con mới
+  - 3. Chiến dịch Marketing
+    - [ ] Landing Page & Video giới thiệu
+    - [ ] Chuỗi bài đăng Social & KOLs
+    - [x] Email đếm ngược ngày ra mắt
+      - Nhánh con mới
+  - 4. Vận hành & Hỗ trợ
+    - [ ] Tài liệu hướng dẫn (Docs/FAQ)
+    - [ ] Kênh phản hồi & Ticket 24/7
