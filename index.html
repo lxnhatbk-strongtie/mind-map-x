@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>XMind Web — Sơ đồ Tư duy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Patrick+Hand&family=Plus+Jakarta+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Quicksand:wght@500;600;700&family=Roboto:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="theme-dark ui-glass bg-solid">
+  <!-- Minimal Split Floating Header -->
+  <header class="top-chrome" id="toolbar">
+    <!-- Left Island: Maps Drawer + Document Title + Subtle Save Dot -->
+    <div class="chrome-pill chrome-left">
+      <button class="icon-btn" id="btnToggleMaps" title="Sơ đồ của tôi" aria-label="Sơ đồ của tôi">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="14" y2="17"/></svg>
+      </button>
+      <div class="pill-sep"></div>
+      <input type="text" id="mapTitleInput" class="map-title-input" value="Kế hoạch Ra mắt Sản phẩm" aria-label="Tên sơ đồ" />
+      <span class="save-dot" id="saveBadge" title="Đã tự động lưu trên trình duyệt"></span>
+    </div>
+
+    <!-- Center Island: High-Frequency Mind Map Actions -->
+    <div class="chrome-pill chrome-center">
+      <button class="icon-btn" id="btnAddChild" title="Thêm nhánh con (Tab)" aria-label="Thêm nhánh con">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v11"/><circle cx="18" cy="7" r="2.8"/><circle cx="6" cy="18" r="2.8"/><path d="M18 9.8a8.2 8.2 0 0 1-8.2 8.2H8.8"/></svg>
+      </button>
+      <button class="icon-btn" id="btnAddSibling" title="Thêm nhánh cùng cấp (Enter)" aria-label="Thêm nhánh cùng cấp">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button class="icon-btn danger" id="btnDeleteNode" title="Xóa nhánh (Delete)" aria-label="Xóa nhánh">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+      </button>
+
+      <div class="pill-sep"></div>
+
+      <button class="icon-btn" id="btnUndo" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+      </button>
+      <button class="icon-btn" id="btnRedo" title="Làm lại (Ctrl+Y)" aria-label="Làm lại">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+      </button>
+
+      <div class="pill-sep"></div>
+
+      <button class="icon-btn" id="btnSearch" title="Tìm kiếm (Ctrl+F)" aria-label="Tìm kiếm">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="20" y1="20" x2="16.4" y2="16.4"/></svg>
+      </button>
+      <button class="icon-btn" id="btnMarkdown" title="Chuyển đổi Markdown 2 chiều" aria-label="Markdown">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h14"/></svg>
+      </button>
+    </div>
+
+    <!-- Right Island: Export/Import + Format Inspector -->
+    <div class="chrome-pill chrome-right">
+      <div class="dropdown-wrap" id="fileDropdownWrap">
+        <button class="icon-btn has-label" id="btnFileMenu" title="Nhập & Xuất file">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="btn-label">Xuất</span>
+        </button>
+        <div class="dropdown-menu" id="fileDropdown" hidden>
+          <button class="dropdown-item" id="btnExportPng">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span>Xuất ảnh PNG (3x HD)</span>
+          </button>
+          <button class="dropdown-item" id="btnExportSvg">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span>Xuất vector SVG</span>
+          </button>
+          <button class="dropdown-item" id="btnExportMd">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            <span>Xuất Markdown (.md)</span>
+          </button>
+          <button class="dropdown-item" id="btnExportJson">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span>Sao lưu JSON (.json)</span>
+          </button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" id="btnImportJson">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Mở JSON / Markdown...</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pill-sep"></div>
+
+      <button class="icon-btn has-label" id="btnToggleInspector" title="Bảng định dạng (Ctrl+.)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span class="btn-label">Định dạng</span>
+      </button>
+    </div>
+  </header>
+
+  <input type="file" id="fileInputImport" accept=".json,.md,.markdown,.txt,application/json,text/markdown,text/plain" hidden />
+
+  <!-- Floating Search Bar -->
+  <div class="search-bar" id="searchBar" hidden>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7.5"/><line x1="20" y1="20" x2="16.4" y2="16.4"/></svg>
+    <input type="text" id="searchInput" placeholder="Tìm chủ đề hoặc ghi chú..." autocomplete="off" />
+    <span class="search-count" id="searchCount">0/0</span>
+    <button class="search-nav-btn" id="btnSearchPrev" title="Kết quả trước (Shift+Enter)">↑</button>
+    <button class="search-nav-btn" id="btnSearchNext" title="Kết quả tiếp (Enter)">↓</button>
+    <button class="search-nav-btn" id="btnCloseSearch" title="Đóng (Esc)">✕</button>
+  </div>
+
+  <!-- Left Maps Drawer (Multi-map management) -->
+  <aside class="maps-drawer collapsed" id="mapsDrawer">
+    <div class="drawer-header">
+      <h3>Sơ đồ của tôi</h3>
+      <button class="icon-close" id="btnCloseMaps" title="Đóng">✕</button>
+    </div>
+    <div class="drawer-actions">
+      <button class="btn-primary full-width" id="btnNewMap">+ Sơ đồ trống mới</button>
+      <select id="templateSelect" class="select-input">
+        <option value="">Tạo từ mẫu có sẵn...</option>
+        <option value="launch">Kế hoạch Ra mắt Sản phẩm</option>
+        <option value="study">Ghi chú Học tập / Ôn thi</option>
+        <option value="swot">Phân tích SWOT</option>
+        <option value="brainstorm">Brainstorm Ý tưởng</option>
+      </select>
+    </div>
+    <div class="maps-list" id="mapsList"></div>
+  </aside>
+
+  <!-- Main Workspace Canvas -->
+  <main class="workspace" id="workspace">
+    <div class="viewport" id="viewport">
+      <svg class="edges-layer" id="edgesLayer"></svg>
+      <div class="nodes-layer" id="nodesLayer"></div>
+    </div>
+  </main>
+
+  <!-- Right Format Inspector (Collapsed by default for clean minimal canvas) -->
+  <aside class="inspector collapsed" id="inspector">
+    <div class="inspector-header">
+      <div class="inspector-tabs">
+        <button class="inspector-tab active" data-tab="topic">Chủ đề</button>
+        <button class="inspector-tab" data-tab="style">Bản đồ</button>
+      </div>
+      <button class="icon-close" id="btnCloseInspector" title="Đóng">✕</button>
+    </div>
+
+    <!-- TAB 1: TOPIC FORMAT -->
+    <div class="inspector-body" id="tabTopic">
+      <div class="empty-selection" id="emptySelectionHint" hidden>
+        Chọn một chủ đề trên sơ đồ để định dạng kiểu dáng, nhãn, liên kết và ghi chú.
+      </div>
+
+      <div id="topicControls">
+        <div class="selection-context" id="selectionContext">Chỉ áp dụng cho ô: <strong>Chủ đề</strong></div>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <span>Khung ô này</span>
+            <div class="header-actions">
+              <button class="link-btn" id="btnApplyShapeAll" title="Áp dụng hình dạng khung này cho tất cả các ô">Áp dụng tất cả</button>
+              <button class="link-btn muted" id="btnResetNodeStyle">Đặt lại</button>
+            </div>
+          </div>
+          <div class="grid-4" id="shapePicker">
+            <button class="chip-btn" data-shape="rounded">Bo tròn</button>
+            <button class="chip-btn" data-shape="pill">Viên thuốc</button>
+            <button class="chip-btn" data-shape="rect">Vuông</button>
+            <button class="chip-btn" data-shape="underline">Gạch chân</button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header"><span>Màu sắc & Viền</span></div>
+          <div class="swatch-row" id="quickBgSwatches" title="Màu nền nhanh"></div>
+          <div class="color-row">
+            <label>Nền <input type="color" id="nodeBgColor" /></label>
+            <label>Chữ <input type="color" id="nodeTextColor" /></label>
+            <label>Viền <input type="color" id="nodeBorderColor" /></label>
+          </div>
+          <div class="control-row">
+            <label for="nodeBorderWidth">Độ dày viền</label>
+            <input type="range" id="nodeBorderWidth" min="0" max="5" step="1" value="2" />
+            <span class="val-badge" id="nodeBorderWidthVal">2px</span>
+          </div>
+          <div class="grid-3" id="borderStylePicker">
+            <button class="chip-btn" data-bstyle="solid">Nét liền</button>
+            <button class="chip-btn" data-bstyle="dashed">Nét đứt</button>
+            <button class="chip-btn" data-bstyle="dotted">Chấm</button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header"><span>Chữ viết</span></div>
+          <select id="nodeFontFamily" class="select-input">
+            <option value="">Theo font toàn cục</option>
+            <option value="'Roboto', sans-serif">Roboto</option>
+            <option value="'Inter', sans-serif">Inter</option>
+            <option value="'Be Vietnam Pro', sans-serif">Be Vietnam Pro</option>
+            <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
+            <option value="'Quicksand', sans-serif">Quicksand</option>
+            <option value="'Patrick Hand', cursive">Patrick Hand</option>
+          </select>
+
+          <div class="control-row">
+            <label for="nodeFontSize">Cỡ chữ</label>
+            <input type="range" id="nodeFontSize" min="11" max="36" step="1" value="14" />
+            <span class="val-badge" id="nodeFontSizeVal">Auto</span>
+          </div>
+
+          <div class="format-bar">
+            <button class="fmt-btn" id="btnBold" title="In đậm"><strong>B</strong></button>
+            <button class="fmt-btn" id="btnItalic" title="In nghiêng"><em>I</em></button>
+            <button class="fmt-btn" id="btnUnderline" title="Gạch chân"><u>U</u></button>
+            <button class="fmt-btn" id="btnStrike" title="Gạch ngang"><s>S</s></button>
+            <div class="fmt-sep"></div>
+            <button class="fmt-btn" data-align="left" title="Căn trái">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+            </button>
+            <button class="fmt-btn" data-align="center" title="Căn giữa">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            </button>
+            <button class="fmt-btn" data-align="right" title="Căn phải">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header"><span>Công việc</span></div>
+          <div class="grid-3" id="taskPicker">
+            <button class="chip-btn" data-task="none">Không</button>
+            <button class="chip-btn" data-task="todo">Chưa xong</button>
+            <button class="chip-btn" data-task="done">Đã xong</button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header">
+            <span>Nhãn dán</span>
+            <button class="link-btn" id="btnClearMarkers">Xóa</button>
+          </div>
+          <div class="marker-grid" id="markerGrid"></div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header"><span>Liên kết (URL)</span></div>
+          <input type="url" id="nodeLinkInput" class="text-input" placeholder="https://..." />
+        </section>
+
+        <section class="panel-section">
+          <div class="section-header"><span>Ghi chú</span></div>
+          <textarea id="nodeNoteInput" class="textarea-input" rows="3" placeholder="Thêm ghi chú chi tiết..."></textarea>
+        </section>
+      </div>
+    </div>
+
+    <!-- TAB 2: MAP & THEME STYLE -->
+    <div class="inspector-body" id="tabStyle" hidden>
+      <div class="selection-context">Áp dụng chung cho <strong>toàn bộ sơ đồ</strong></div>
+
+      <section class="panel-section">
+        <div class="section-header"><span>Bố cục</span></div>
+        <div class="grid-3" id="layoutPicker">
+          <button class="chip-btn" data-layout="balanced">Cân bằng</button>
+          <button class="chip-btn" data-layout="logic">Logic phải</button>
+          <button class="chip-btn" data-layout="org">Tổ chức</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header"><span>Khung & Kiểu dáng (Toàn bộ ô)</span></div>
+        <div class="grid-4" id="globalShapePicker">
+          <button class="chip-btn" data-shape="rounded">Bo tròn</button>
+          <button class="chip-btn" data-shape="pill">Viên thuốc</button>
+          <button class="chip-btn" data-shape="rect">Vuông</button>
+          <button class="chip-btn" data-shape="underline">Gạch chân</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header"><span>Giao diện (Themes)</span></div>
+        <div class="theme-grid" id="themePicker">
+          <button class="theme-card" data-theme="dark"><span class="swatch" style="background:#0b0f19;border-color:#f97316"></span>Dark</button>
+          <button class="theme-card" data-theme="classic"><span class="swatch" style="background:#fafafa;border-color:#2563eb"></span>Classic</button>
+          <button class="theme-card" data-theme="warm"><span class="swatch" style="background:#fbf7f0;border-color:#c2410c"></span>Giấy ấm</button>
+          <button class="theme-card" data-theme="ocean"><span class="swatch" style="background:#f0f7ff;border-color:#0284c7"></span>Đại dương</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header"><span>Font toàn cục</span></div>
+        <select id="globalFontFamily" class="select-input">
+          <option value="'Roboto', sans-serif">Roboto</option>
+          <option value="'Be Vietnam Pro', sans-serif">Be Vietnam Pro</option>
+          <option value="'Inter', sans-serif">Inter</option>
+          <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans</option>
+          <option value="'Quicksand', sans-serif">Quicksand</option>
+          <option value="'Patrick Hand', cursive">Patrick Hand</option>
+        </select>
+        <div class="control-row">
+          <label for="globalFontScale">Cỡ chữ</label>
+          <input type="range" id="globalFontScale" min="85" max="130" step="5" value="100" />
+          <span class="val-badge" id="globalFontScaleVal">100%</span>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header"><span>Đường nối & Màu nhánh</span></div>
+        <div class="grid-3" id="connectorPicker">
+          <button class="chip-btn" data-conn="bezier">Cong mềm</button>
+          <button class="chip-btn" data-conn="orthogonal">Vuông góc</button>
+          <button class="chip-btn" data-conn="straight">Thẳng</button>
+        </div>
+        <label class="toggle-row">
+          <span>Nhánh cầu vồng</span>
+          <input type="checkbox" id="rainbowToggle" checked />
+        </label>
+        <div class="palette-grid" id="palettePicker"></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header"><span>Nền & Tùy chỉnh UI</span></div>
+        <div class="grid-3" id="bgPatternPicker">
+          <button class="chip-btn" data-bg="dots">Chấm</button>
+          <button class="chip-btn" data-bg="grid">Lưới</button>
+          <button class="chip-btn" data-bg="solid">Trơn</button>
+        </div>
+        <div class="color-row">
+          <label>Màu nhấn <input type="color" id="uiAccentColor" value="#f97316" /></label>
+          <label>Nền <input type="color" id="canvasBgColor" value="#0b0f19" /></label>
+        </div>
+        <div class="control-row">
+          <label for="uiRadiusRange">Bo góc</label>
+          <input type="range" id="uiRadiusRange" min="4" max="20" step="2" value="10" />
+          <span class="val-badge" id="uiRadiusVal">10px</span>
+        </div>
+        <label class="toggle-row">
+          <span>Hiệu ứng kính mờ</span>
+          <input type="checkbox" id="glassToggle" checked />
+        </label>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header"><span>Khoảng cách</span></div>
+        <div class="control-row">
+          <label for="hGapRange">Ngang</label>
+          <input type="range" id="hGapRange" min="40" max="120" step="4" value="64" />
+          <span class="val-badge" id="hGapVal">64px</span>
+        </div>
+        <div class="control-row">
+          <label for="vGapRange">Dọc</label>
+          <input type="range" id="vGapRange" min="10" max="48" step="2" value="18" />
+          <span class="val-badge" id="vGapVal">18px</span>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <button class="btn-ghost danger full-width" id="btnResetSample">Khôi phục sơ đồ mẫu</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Interactive Minimap (Hidden by default; toggle from bottom-right zoom pill) -->
+  <div class="minimap-wrap hidden" id="minimapWrap">
+    <canvas id="minimapCanvas" width="176" height="114"></canvas>
+  </div>
+
+  <!-- Minimal Bottom Floating Controls -->
+  <footer class="bottom-bar">
+    <div class="bottom-pill status-pill">
+      <span class="node-stat" id="nodeStatBadge">15 chủ đề</span>
+      <div class="pill-sep"></div>
+      <button class="zoom-btn" id="btnHelp" title="Phím tắt & Hướng dẫn (?)" aria-label="Phím tắt">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.2a2.8 2.8 0 0 1 5.4.9c0 1.8-2.6 2.6-2.6 2.6"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>
+      </button>
+    </div>
+
+    <div class="bottom-pill zoom-controls">
+      <button class="zoom-btn" id="btnToggleMinimap" title="Bật/tắt bản đồ thu nhỏ" aria-label="Bản đồ thu nhỏ">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+      </button>
+      <button class="zoom-btn" id="btnCenterSelected" title="Tập trung vào nhánh đang chọn" aria-label="Căn giữa nhánh">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+      </button>
+      <div class="pill-sep"></div>
+      <button class="zoom-btn" id="btnZoomOut" title="Thu nhỏ (-)" aria-label="Thu nhỏ">−</button>
+      <button class="zoom-label" id="btnFitScreen" title="Nhấn để căn vừa màn hình (Ctrl+0)"><span id="zoomLabel">100%</span></button>
+      <button class="zoom-btn" id="btnZoomIn" title="Phóng to (+)" aria-label="Phóng to">+</button>
+    </div>
+  </footer>
+
+  <!-- Context Menu -->
+  <div class="context-menu" id="contextMenu" hidden></div>
+
+  <!-- Note Popover -->
+  <div class="note-popover" id="notePopover" hidden>
+    <div class="note-popover-header">
+      <span>Ghi chú</span>
+      <button class="icon-close" id="btnCloseNotePopover">✕</button>
+    </div>
+    <textarea id="notePopoverTextarea" class="textarea-input" rows="4" placeholder="Nhập ghi chú..."></textarea>
+  </div>
+
+  <!-- Markdown Modal -->
+  <div class="modal-backdrop" id="markdownModal" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Chuyển đổi Markdown 2 chiều</h3>
+        <button class="icon-close" id="btnCloseMarkdown">✕</button>
+      </div>
+      <p class="modal-desc">Hỗ trợ gạch đầu dòng (<code>-</code>, <code>*</code> thụt 2/4 dấu cách hoặc Tab), tiêu đề (<code>#</code>, <code>##</code>...) và checklist (<code>- [ ]</code>, <code>- [x]</code>).</p>
+      <textarea id="markdownTextarea" class="markdown-editor" spellcheck="false"></textarea>
+      <div class="modal-footer">
+        <button class="btn-ghost" id="btnCopyMarkdown">Sao chép</button>
+        <button class="btn-ghost" id="btnDownloadMarkdown">Tải .md</button>
+        <div class="spacer"></div>
+        <button class="btn-ghost" id="btnCancelMarkdown">Hủy</button>
+        <button class="btn-primary" id="btnApplyMarkdown">Áp dụng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help & Shortcuts Modal -->
+  <div class="modal-backdrop" id="helpModal" hidden>
+    <div class="modal-card help-card">
+      <div class="modal-header">
+        <h3>Phím tắt & Thao tác nhanh</h3>
+        <button class="icon-close" id="btnCloseHelp">✕</button>
+      </div>
+      <div class="help-grid">
+        <div class="help-group">
+          <h4>Tạo & Chỉnh sửa</h4>
+          <div class="help-row"><span>Thêm nhánh con</span><kbd>Tab</kbd></div>
+          <div class="help-row"><span>Thêm nhánh cùng cấp</span><kbd>Enter</kbd></div>
+          <div class="help-row"><span>Sửa nội dung</span><kbd>F2</kbd> / <kbd>Space</kbd></div>
+          <div class="help-row"><span>Xuống dòng khi sửa</span><kbd>Shift + Enter</kbd></div>
+          <div class="help-row"><span>Xóa nhánh</span><kbd>Del</kbd></div>
+          <div class="help-row"><span>Đổi thứ tự nhánh</span><kbd>Alt + ↑ / ↓</kbd></div>
+          <div class="help-row"><span>Kéo thả sắp xếp</span><kbd>Trên / Giữa / Dưới</kbd></div>
+        </div>
+        <div class="help-group">
+          <h4>Điều hướng & Công cụ</h4>
+          <div class="help-row"><span>Sao chép / Cắt / Dán</span><kbd>Ctrl + C / X / V</kbd></div>
+          <div class="help-row"><span>Nhân bản nhánh</span><kbd>Ctrl + D</kbd></div>
+          <div class="help-row"><span>Hoàn tác / Làm lại</span><kbd>Ctrl + Z / Y</kbd></div>
+          <div class="help-row"><span>Tìm kiếm chủ đề</span><kbd>Ctrl + F</kbd></div>
+          <div class="help-row"><span>Mở bảng Định dạng</span><kbd>Ctrl + .</kbd></div>
+          <div class="help-row"><span>Thu gọn / Mở rộng</span><kbd>/</kbd></div>
+          <div class="help-row"><span>Vừa màn hình</span><kbd>Ctrl + 0</kbd></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span class="modal-desc">Mẹo: Nhấp chuột phải lên bất kỳ chủ đề hoặc nền trống để mở menu nhanh.</span>
+        <div class="spacer"></div>
+        <button class="btn-primary" id="btnOkHelp">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Dialog -->
+  <div class="modal-backdrop" id="confirmModal" hidden>
+    <div class="modal-card confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="confirm-body">
+        <div class="confirm-icon" id="confirmIcon"></div>
+        <div class="confirm-text">
+          <h3 id="confirmTitle">Xác nhận</h3>
+          <p id="confirmMessage" class="modal-desc"></p>
+        </div>
+      </div>
+      <div class="modal-footer confirm-footer">
+        <button class="btn-ghost" id="btnConfirmCancel">Hủy</button>
+        <button class="btn-primary" id="btnConfirmOk">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
